@@ -65,3 +65,8 @@ inside the Docker network and via the gateway; they are not published to the hos
 
 <img width="944" height="420" alt="image" src="https://github.com/user-attachments/assets/504510a0-9d87-4872-b47e-3d21b87addd3" />
 
+### Kafka Notifications
+
+<img width="955" height="497" alt="image" src="https://github.com/user-attachments/assets/914c04a9-ec25-4465-bf54-34c8d28fe15f" />
+
+
