@@ -98,6 +98,30 @@ services:
     networks:
       - booknest-network
 
+  # One-shot job: waits for Keycloak, then disables the HTTPS requirement on the
+  # master and booknest realms (same as the manual kcadm commands). Idempotent.
+  keycloak-config:
+    image: quay.io/keycloak/keycloak:24.0.1
+    container_name: keycloak-config
+    entrypoint: [ "/bin/sh", "-c" ]
+    command:
+      - |
+        KCADM=/opt/keycloak/bin/kcadm.sh
+        until $$KCADM config credentials --server http://keycloak:8080 --realm master --user admin --password admin >/dev/null 2>&1; do
+          echo "waiting for keycloak..."; sleep 5
+        done
+        $$KCADM update realms/master -s sslRequired=NONE
+        until $$KCADM get realms/booknest-realm >/dev/null 2>&1; do
+          echo "waiting for booknest-realm import..."; sleep 3
+        done
+        $$KCADM update realms/booknest-realm -s sslRequired=NONE
+        echo "keycloak realm configuration applied"
+    depends_on:
+      - keycloak
+    restart: "no"
+    networks:
+      - booknest-network
+
   ## ---------- Service Discovery ----------
   discovery-server:
     image: booknest/discovery-server
