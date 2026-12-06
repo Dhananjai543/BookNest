@@ -57,3 +57,11 @@ confirmation / due-date reminder is dispatched asynchronously.
 
 Business services (book-catalog 8080, loan 8081, availability 8082, notification 8083) are reachable
 inside the Docker network and via the gateway; they are not published to the host by default.
+
+### Grafana Dashboards
+
+<img width="943" height="413" alt="image" src="https://github.com/user-attachments/assets/3ec188af-99ab-4787-b171-1fb6f170c5eb" />
+
+
+<img width="944" height="420" alt="image" src="https://github.com/user-attachments/assets/504510a0-9d87-4872-b47e-3d21b87addd3" />
+
