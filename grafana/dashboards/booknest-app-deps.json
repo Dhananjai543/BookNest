@@ -254,6 +254,52 @@
       ],
       "title": "Log Events error/warn (per sec) - $job",
       "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0, "decimals": 0 }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 40 },
+      "id": 11,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "outbox_pending_events{job=\"loan-service\"}",
+          "legendFormat": "pending (sentAt IS NULL)",
+          "refId": "A"
+        }
+      ],
+      "title": "Outbox Pending Events (loan-service)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops", "min": 0 }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 40 },
+      "id": 12,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"loan-service\", method=\"POST\", uri=\"/api/loan\", status=\"201\"}[1m]))",
+          "legendFormat": "1. loans created/s (HTTP 201)",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum(rate(kafka_producer_record_send_total{job=\"loan-service\"}[1m]))",
+          "legendFormat": "2. outbox events sent to Kafka/s",
+          "refId": "B"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum(rate(kafka_consumer_fetch_manager_records_consumed_total{job=\"notification-service\"}[1m]))",
+          "legendFormat": "3. events consumed by notification-service/s",
+          "refId": "C"
+        }
+      ],
+      "title": "Loan Event Flow End-to-End (API -> Outbox -> Kafka -> Notification)",
+      "type": "timeseries"
     }
   ]
 }

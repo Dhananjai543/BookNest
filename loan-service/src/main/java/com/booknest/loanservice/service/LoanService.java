@@ -1,6 +1,6 @@
 package com.booknest.loanservice.service;
 
-import com.booknest.loanservice.dto.AvailabilityResponseDto;
+import com.booknest.loanservice.client.AvailabilityClient;
 import com.booknest.loanservice.dto.LoanLineItemsDto;
 import com.booknest.loanservice.dto.LoanRequestDto;
 import com.booknest.loanservice.dto.LoanResponseDto;
@@ -8,29 +8,45 @@ import com.booknest.loanservice.event.LoanItem;
 import com.booknest.loanservice.event.LoanPlacedEvent;
 import com.booknest.loanservice.model.Loan;
 import com.booknest.loanservice.model.LoanLineItems;
+import com.booknest.loanservice.model.OutboxEvent;
 import com.booknest.loanservice.repository.LoanRepository;
+import com.booknest.loanservice.repository.OutboxEventRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.Arrays;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-@Transactional
 @Slf4j
 public class LoanService {
 
-    private final LoanRepository loanRepository;
-    private final WebClient.Builder webClientBuilder;
-    private final KafkaTemplate<String, LoanPlacedEvent> kafkaTemplate;
+    private static final String NOTIFICATION_TOPIC = "notificationTopic";
 
-    public boolean placeLoan(LoanRequestDto request) {
+    private final LoanRepository loanRepository;
+    private final OutboxEventRepository outboxEventRepository;
+    private final AvailabilityClient availabilityClient;
+    private final TransactionTemplate transactionTemplate;
+    private final ObjectMapper objectMapper;
+
+    public Optional<String> placeLoan(LoanRequestDto request) {
+        if (!availabilityClient.allAvailable(request.getLoanLineItemsList())) {
+            return Optional.empty();
+        }
+
+        String loanNumber = transactionTemplate.execute(status -> saveLoanWithOutbox(request));
+        return Optional.ofNullable(loanNumber);
+    }
+
+    private String saveLoanWithOutbox(LoanRequestDto request) {
         Loan loan = new Loan();
         loan.setLoanNumber(UUID.randomUUID().toString());
         loan.setMemberId(request.getMemberId());
@@ -38,29 +54,30 @@ public class LoanService {
                 request.getLoanLineItemsList().stream()
                         .map(this::mapToEntity)
                         .toList());
+        loanRepository.save(loan);
 
-        AvailabilityResponseDto[] responses = webClientBuilder.build().post()
-                .uri("http://availability-service/api/availability")
-                .bodyValue(request.getLoanLineItemsList())
-                .retrieve()
-                .bodyToMono(AvailabilityResponseDto[].class)
-                .block();
+        List<LoanItem> eventItems = loan.getLoanLineItemsList().stream()
+                .map(li -> new LoanItem(li.getIsbn(), li.getQuantity()))
+                .toList();
+        LoanPlacedEvent event = new LoanPlacedEvent(loan.getLoanNumber(), loan.getMemberId(), eventItems);
 
-        boolean allAvailable = responses != null && responses.length > 0
-                && Arrays.stream(responses).allMatch(AvailabilityResponseDto::isAvailable);
+        OutboxEvent outbox = new OutboxEvent();
+        outbox.setAggregateId(loan.getLoanNumber());
+        outbox.setTopic(NOTIFICATION_TOPIC);
+        outbox.setPayload(toJson(event));
+        outbox.setCreatedAt(Instant.now());
+        outboxEventRepository.save(outbox);
 
-        if (allAvailable) {
-            loanRepository.save(loan);
-            log.info("Loan {} placed for member {}", loan.getLoanNumber(), loan.getMemberId());
-            List<LoanItem> eventItems = loan.getLoanLineItemsList().stream()
-                    .map(li -> new LoanItem(li.getIsbn(), li.getQuantity()))
-                    .toList();
-            kafkaTemplate.send("notificationTopic",
-                    new LoanPlacedEvent(loan.getLoanNumber(), loan.getMemberId(), eventItems));
-            log.info("LoanPlacedEvent published for loan {}", loan.getLoanNumber());
-            return true;
+        log.info("Loan {} placed for member {} (outbox event queued)", loan.getLoanNumber(), loan.getMemberId());
+        return loan.getLoanNumber();
+    }
+
+    private String toJson(LoanPlacedEvent event) {
+        try {
+            return objectMapper.writeValueAsString(event);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize LoanPlacedEvent", e);
         }
-        return false;
     }
 
     @Transactional(readOnly = true)
