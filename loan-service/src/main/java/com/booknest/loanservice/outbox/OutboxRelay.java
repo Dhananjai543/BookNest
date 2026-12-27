@@ -47,3 +47,12 @@ public class OutboxRelay {
         }
     }
 }
+
+//How Kafka's idempotent producer works
+
+//spring.kafka.producer.properties.enable.idempotence=true
+
+//1. When the producer starts, the broker gives it a producer ID (PID).
+//2. For each topic partition, the producer numbers every record it sends: 0, 1, 2, and so on. This is the sequence number.
+//3. The broker remembers the last sequence number it accepted for each PID and partition.
+//4. If the producer retries a record on its own, for example because the acknowledgement was lost in a network blip, the broker sees the same PID and sequence number again. It drops the duplicate and returns a normal acknowledgement.
